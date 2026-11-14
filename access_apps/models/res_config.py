@@ -1,70 +1,65 @@
-# Copyright 2018 Ivan Yelizariev <https://it-projects.info/team/yelizariev>
-# Copyright 2018 Ildar Nasyrov <https://it-projects.info/team/iledarn>
-# License MIT (https://opensource.org/licenses/MIT).
+# Copyright 2026 Waran Cloud. License MIT.
+from odoo import api, models, _
+from odoo.exceptions import AccessError
+from odoo.addons.access_restricted.models.res_users import restricted
 
-from odoo import api, models
+
+class IrModuleModule(models.Model):
+    _inherit = "ir.module.module"
+
+    def _check_app_manager(self):
+        if restricted(self.env) or (not self.env.su and not self.env.user.has_group("access_apps.group_allow_apps")):
+            raise AccessError(_("Only the designated Waran Cloud app administrator can manage modules."))
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        self._check_app_manager()
+        return super().create(vals_list)
+
+    def write(self, vals):
+        self._check_app_manager()
+        return super().write(vals)
+
+    def unlink(self):
+        self._check_app_manager()
+        return super().unlink()
+
+    def button_install(self):
+        self._check_app_manager()
+        return super().button_install()
+
+    def button_immediate_install(self):
+        self._check_app_manager()
+        return super().button_immediate_install()
+
+    def button_upgrade(self):
+        self._check_app_manager()
+        return super().button_upgrade()
+
+    def button_immediate_upgrade(self):
+        self._check_app_manager()
+        return super().button_immediate_upgrade()
+
+    def button_uninstall(self):
+        self._check_app_manager()
+        return super().button_uninstall()
+
+    def button_immediate_uninstall(self):
+        self._check_app_manager()
+        return super().button_immediate_uninstall()
+
+    @api.model
+    def update_list(self):
+        self._check_app_manager()
+        return super().update_list()
 
 
 class ResConfigSettings(models.TransientModel):
     _inherit = "res.config.settings"
 
-    @api.model
     def _install_modules(self, modules):
-        if self.env["res.users"].has_group(
-            "access_apps.group_allow_apps_only_from_settings"
-        ):
-            self = self.sudo()
-
-        return super(ResConfigSettings, self)._install_modules(modules)
-
-    @api.model
-    def default_get(self, fields):
-        # We restricted any access to apps by default (`ir.module.module`) but in `website_sale` module configuration
-        # there is a field that gets its default value by searching in apps.
-        # Without this there is a possibility to encounter the `Access Error` when trying to open settings
-        # - e.g. when administrators without access to apps open ``[[ Website Admin ]] >> Configuration >> Settings``
-
-        # TODO: this solution may lead to unexpected result
-        # if some of default methods uses self self.env.user to compute default value
-        res = super(ResConfigSettings, self.sudo()).default_get(fields)
-
-        # modules: which modules are installed/to install
-        classified = self._get_classified_fields()
-        for module in classified["to_uninstall"]:
-            name = f"module_{module.name}"
-            res[name] = module.state in ("installed", "to install", "to upgrade")
-            if self._fields[name].type == "selection":
-                res[name] = str(int(res[name]))
-
-        return res
-
-    @api.model
-    def _get_classified_fields(self, fnames=None):
-        # classify mudules to install and uninstall independently
-        res = super(ResConfigSettings, self)._get_classified_fields(fnames=fnames)
-
-        to_uninstall = res["module"].filtered(
-            lambda m: not self[f"module_{m.name}"]
-            and m.state in ("installed", "to upgrade")
-        )
-
-        modules = res["module"] - to_uninstall
-
-        res["module"] = modules
-        res["to_uninstall"] = to_uninstall
-
-        return res
-
-    def execute(self):
-        # base `exectute` doesn't know about new classification - it only has a list of modules to install now
-        res = super(ResConfigSettings, self).execute()
-        # uninstall modules if needed and a user has access
-        to_uninstall = self._get_classified_fields()["to_uninstall"]
-        if to_uninstall and self.env["res.users"].has_group(
-            "access_apps.group_allow_apps_only_from_settings"
-        ):
-            to_uninstall_modules = self.env["ir.module.module"]
-            for module in to_uninstall:
-                to_uninstall_modules += module
-            to_uninstall_modules.sudo().button_immediate_uninstall()
-        return res
+        if restricted(self.env):
+            raise AccessError(_("Restricted setup cannot install apps through Settings."))
+        if self.env.user.has_group("access_apps.group_allow_apps_only_from_settings"):
+            return super(ResConfigSettings, self.sudo())._install_modules(modules)
+        return super()._install_modules(modules)

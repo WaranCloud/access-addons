@@ -1,7 +1,7 @@
 {
     "name": "Show settings menu for non-admin",
     "summary": """Allows to make Settings menu visible for non-admins""",
-    "version": "17.0.2.0.0",
+    "version": "19.0.1.0.0",
     "author": "IT-Projects LLC, Ivan Yelizariev",
     "category": "Extra Tools",
     "images": ["images/banner.png"],

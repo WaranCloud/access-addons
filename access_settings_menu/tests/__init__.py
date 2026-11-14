@@ -1,1 +1,1 @@
-from . import test_fields_view_get
+# Security/menu integration is exercised by access_apps tests.
