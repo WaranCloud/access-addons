@@ -28,7 +28,7 @@ classification entries raises ``KeyError`` there.  The same fields are reported
 """
 from odoo import api, models, _
 
-from .res_users import restricted
+from .res_users import restricted, restricted_settings_save
 
 
 class ResConfigSettings(models.TransientModel):
@@ -81,10 +81,14 @@ class ResConfigSettings(models.TransientModel):
             # Permission toggles and global parameters are reset, not applied;
             # the rest of the save (company, defaults, layouts) proceeds normally.
             self._neutralise_restricted_fields()
+            with restricted_settings_save():
+                return super().set_values()
         return super().set_values()
 
     def execute(self):
         if restricted(self.env):
             # App install/uninstall toggles never reach core's install step.
             self._neutralise_restricted_fields()
+            with restricted_settings_save():
+                return super().execute()
         return super().execute()

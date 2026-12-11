@@ -1,4 +1,7 @@
 # Copyright 2026 Waran Cloud. License MIT.
+import threading
+from contextlib import contextmanager
+
 from odoo import api, models, _
 from odoo.exceptions import AccessError, ValidationError
 
@@ -9,6 +12,10 @@ RESTRICTED = "access_restricted.group_restricted_setup"
 DANGEROUS = ("base.group_system",
              "access_apps.group_allow_apps", "access_apps.group_allow_apps_only_from_settings",
              "access_restricted.group_allow_add_implied_from_settings")
+
+# Thread-local, not client-supplied context: only our own res.config.settings
+# save path opens it, so an RPC caller cannot forge it via the call context.
+_settings_save_state = threading.local()
 
 
 def restricted(env):
@@ -23,15 +30,37 @@ def deny(env):
     raise AccessError(env._("Restricted setup accounts cannot change security or system administration. Contact Waran Cloud."))
 
 
+@contextmanager
+def restricted_settings_save():
+    """Mark the current thread as running a restricted Settings save."""
+    depth = getattr(_settings_save_state, "depth", 0)
+    _settings_save_state.depth = depth + 1
+    try:
+        yield
+    finally:
+        _settings_save_state.depth = depth
+
+
+def in_settings_save():
+    return getattr(_settings_save_state, "depth", 0) > 0
+
+
 class Base(models.AbstractModel):
     _inherit = "base"
 
     def _check_setup_security_write(self):
-        if (self._name in {"res.groups", "res.groups.privilege", "ir.rule", "ir.config_parameter",
-                           "ir.ui.view", "ir.ui.menu", "ir.cron", "ir.module.module",
-                           "ir.module.module.dependency", "base.automation", "res.users.deletion"}
-                or self._name.startswith(("ir.model", "ir.actions."))) and restricted(self.env):
-            deny(self.env)
+        guarded = (self._name in {"res.groups", "res.groups.privilege", "ir.rule", "ir.config_parameter",
+                                  "ir.ui.view", "ir.ui.menu", "ir.cron", "ir.module.module",
+                                  "ir.module.module.dependency", "base.automation", "res.users.deletion"}
+                   or self._name.startswith(("ir.model", "ir.actions.")))
+        if not guarded or not restricted(self.env):
+            return
+        # A Settings save legitimately (re)writes declared parameters through
+        # installed settings code; direct RPC writes stay blocked. Every other
+        # guarded model is denied even inside the save.
+        if self._name == "ir.config_parameter" and in_settings_save():
+            return
+        deny(self.env)
 
     @api.model_create_multi
     def create(self, vals_list):

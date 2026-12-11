@@ -84,6 +84,14 @@ class TestRestrictedSetup(TransactionCase):
         settings.check_access_rights('write', raise_exception=True)
         settings.execute()
 
+    def test_parameter_write_closed_after_save(self):
+        # The Settings save may rewrite declared parameters; a direct RPC write
+        # immediately afterwards must still be refused.
+        self._restricted_settings().execute()
+        with self.assertRaises(AccessError):
+            self.env['ir.config_parameter'].with_user(self.setup).set_param(
+                'web.base.url', 'http://evil.invalid')
+
     def test_settings_sensitive_fields_readonly(self):
         fields = self.env['res.config.settings'].with_user(self.setup).fields_get()
         sensitive = [name for name in fields if name.startswith(('group_', 'module_'))]
