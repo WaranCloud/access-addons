@@ -85,12 +85,16 @@ class TestRestrictedSetup(TransactionCase):
         settings.execute()
 
     def test_parameter_write_closed_after_save(self):
-        # The Settings save may rewrite declared parameters; a direct RPC write
-        # immediately afterwards must still be refused.
+        # The Settings save may rewrite declared parameters and settings-driven
+        # crons; a direct RPC write immediately afterwards must still be refused.
         self._restricted_settings().execute()
         with self.assertRaises(AccessError):
             self.env['ir.config_parameter'].with_user(self.setup).set_param(
                 'web.base.url', 'http://evil.invalid')
+        cron = self.env['ir.cron'].search([], limit=1)
+        if cron:
+            with self.assertRaises(AccessError):
+                cron.with_user(self.setup).write({'active': not cron.active})
 
     def test_settings_sensitive_fields_readonly(self):
         fields = self.env['res.config.settings'].with_user(self.setup).fields_get()

@@ -55,10 +55,11 @@ class Base(models.AbstractModel):
                    or self._name.startswith(("ir.model", "ir.actions.")))
         if not guarded or not restricted(self.env):
             return
-        # A Settings save legitimately (re)writes declared parameters through
-        # installed settings code; direct RPC writes stay blocked. Every other
-        # guarded model is denied even inside the save.
-        if self._name == "ir.config_parameter" and in_settings_save():
+        # A Settings save legitimately (re)writes declared parameters and syncs
+        # the activation of settings-driven crons (crm.set_values does the latter
+        # on every save). Direct RPC writes stay blocked, and every other guarded
+        # model is denied even inside the save.
+        if self._name in ("ir.config_parameter", "ir.cron") and in_settings_save():
             return
         deny(self.env)
 
