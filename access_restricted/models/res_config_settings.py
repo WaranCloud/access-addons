@@ -62,13 +62,19 @@ class ResConfigSettings(models.TransientModel):
         return fields
 
     def _neutralise_restricted_fields(self):
-        names = [name for name in self._restricted_blocked_fields() if name in self._fields]
-        if not names:
-            return
-        current = self.default_get(names)
+        classified = super()._get_classified_fields()
+        names = [name for name, _groups, _implied in classified["group"]]
+        names += [name for name in self._fields if name.startswith("module_")]
+        current = self.default_get(names) if names else {}
         for name in names:
             if name in current:
                 self[name] = current[name]
+        # Global parameters: use the raw stored value, not the field default, so a
+        # parameter that was never set is not "applied" (core's config loop would
+        # otherwise write the field default and hit the ir.config_parameter guard).
+        parameter = self.env["ir.config_parameter"].sudo()
+        for name, key in classified["config"]:
+            self[name] = self.default_get([name]).get(name) if parameter.get_param(key) else False
 
     def set_values(self):
         if restricted(self.env):
