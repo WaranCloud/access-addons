@@ -31,8 +31,16 @@ class TestAppsSecurity(TransactionCase):
         self.env['ir.module.module'].with_user(admin)._check_app_manager()
 
     def test_settings_module_path_denied(self):
+        module = self.env['ir.module.module'].search([('state', '=', 'uninstalled')], limit=1)
+        if not module:
+            self.skipTest('no uninstalled module available in this database')
         with self.assertRaises(AccessError):
-            self.env['res.config.settings'].with_user(self.setup).sudo()._install_modules(self.env['ir.module.module'])
+            self.env['res.config.settings'].with_user(self.setup).sudo()._install_modules(module)
+
+    def test_settings_save_without_install_is_allowed(self):
+        # Every Settings save calls _install_modules with an empty recordset.
+        settings = self.env['res.config.settings'].with_user(self.setup).create({})
+        self.assertFalse(settings._install_modules(self.env['ir.module.module']))
 
     def test_plain_settings_admin_cannot_write_module_state(self):
         user=self.env['res.users'].with_context(no_reset_password=True).create({

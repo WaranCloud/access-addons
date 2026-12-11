@@ -1,7 +1,9 @@
 # Odoo 19 access controls — Waran Cloud
 
 Odoo 19 port of IT-Projects LLC / itpp-labs access-addons (MIT). The `17.0`
-branch remains unchanged. All four modules have version `19.0.1.0.0`.
+branch remains unchanged. `access_apps` and `access_restricted` carry the Settings
+fix as version `19.0.1.1.0`; `access_settings_menu` and `ir_rule_protected` remain
+`19.0.1.0.0`.
 
 ## Delivery and client-administrator policy
 
@@ -15,9 +17,15 @@ The restricted role:
 
 - Keeps ordinary business access granted by its sector groups (sales, accounting,
   inventory, manufacturing, school, etc.) and its own preferences.
-- Does not receive `base.group_system` or `base.group_erp_manager`. System-wide
-  Settings and user/permission administration remain operator-owned; this is not
-  a full Odoo Administrator with a hidden Apps menu.
+- Receives `base.group_erp_manager`, which Odoo 19 requires for the Settings menu,
+  for `env.is_admin()` inside `res.config.settings.execute()` and for `res.company`
+  writes. It does **not** receive `base.group_system`: Apps, module management and
+  technical/security administration remain operator-owned.
+- Can open and save Settings for business configuration. The permission toggles
+  (`group_*`), app-installation toggles (`module_*`) and `config_parameter` fields
+  are reported readonly and dropped server-side before `set_values`/`execute` act,
+  so a crafted RPC payload cannot use Settings to grant a group, install an app or
+  write a global parameter.
 - Cannot change its groups/role, remove its restriction, create users, edit other
   users or change technical security/configuration records. The actor restriction
   survives `sudo()` calls that preserve the original uid.

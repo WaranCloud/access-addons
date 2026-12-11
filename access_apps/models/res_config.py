@@ -58,7 +58,10 @@ class ResConfigSettings(models.TransientModel):
     _inherit = "res.config.settings"
 
     def _install_modules(self, modules):
-        if restricted(self.env):
+        # Core res.config.settings.execute() calls this on every save, with an
+        # empty recordset when nothing is ticked: only a real install request is
+        # denied, otherwise Settings would be unusable for the restricted role.
+        if modules and restricted(self.env):
             raise AccessError(_("Restricted setup cannot install apps through Settings."))
         if self.env.user.has_group("access_apps.group_allow_apps_only_from_settings"):
             return super(ResConfigSettings, self.sudo())._install_modules(modules)

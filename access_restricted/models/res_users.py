@@ -3,7 +3,10 @@ from odoo import api, models, _
 from odoo.exceptions import AccessError, ValidationError
 
 RESTRICTED = "access_restricted.group_restricted_setup"
-DANGEROUS = ("base.group_system", "base.group_erp_manager",
+# base.group_erp_manager is deliberately NOT dangerous: it is what Odoo 19 uses
+# for the Settings menu and for env.is_admin() inside res.config.settings.execute.
+# It grants no app installation and no technical administration on its own.
+DANGEROUS = ("base.group_system",
              "access_apps.group_allow_apps", "access_apps.group_allow_apps_only_from_settings",
              "access_restricted.group_allow_add_implied_from_settings")
 
@@ -26,7 +29,7 @@ class Base(models.AbstractModel):
     def _check_setup_security_write(self):
         if (self._name in {"res.groups", "res.groups.privilege", "ir.rule", "ir.config_parameter",
                            "ir.ui.view", "ir.ui.menu", "ir.cron", "ir.module.module",
-                           "ir.module.module.dependency", "base.automation"}
+                           "ir.module.module.dependency", "base.automation", "res.users.deletion"}
                 or self._name.startswith(("ir.model", "ir.actions."))) and restricted(self.env):
             deny(self.env)
 

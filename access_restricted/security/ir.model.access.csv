@@ -1,0 +1,4 @@
+"id","name","model_id:id","group_id:id","perm_read","perm_write","perm_create","perm_unlink"
+"access_res_config_group_restricted_setup","res.config restricted setup (settings save result)","base.model_res_config","group_restricted_setup",1,0,0,0
+"access_res_config_settings_group_restricted_setup","res.config.settings restricted setup","base.model_res_config_settings","group_restricted_setup",1,1,1,0
+"access_ir_module_module_group_restricted_setup","ir.module.module restricted setup read (settings classification only)","base.model_ir_module_module","group_restricted_setup",1,0,0,0

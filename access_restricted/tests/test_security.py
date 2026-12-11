@@ -15,9 +15,11 @@ class TestRestrictedSetup(TransactionCase):
         })
         cls.admin = cls.env.ref('base.user_admin')
 
-    def test_no_system_groups(self):
+    def test_erp_manager_but_not_system(self):
+        # group_erp_manager is what Odoo 19 requires for the Settings menu and
+        # for res.config.settings.execute(); group_system stays operator-owned.
+        self.assertTrue(self.setup.has_group('base.group_erp_manager'))
         self.assertFalse(self.setup.has_group('base.group_system'))
-        self.assertFalse(self.setup.has_group('base.group_erp_manager'))
 
     def test_sudo_does_not_erase_actor(self):
         with self.assertRaises(AccessError):
@@ -70,13 +72,54 @@ class TestRestrictedSetup(TransactionCase):
                     {'name':'probe', 'model':'res.partner', 'arch':'<form><field name="name"/></form>'}
                     if model == 'ir.ui.view' else {})
 
-    def test_settings_execute(self):
-        with self.assertRaises(AccessError):
-            self.env['res.config.settings'].with_user(self.setup).sudo().execute()
+    def _restricted_settings(self):
+        return self.env['res.config.settings'].with_user(self.setup).create({})
 
-    def test_settings_set_values(self):
-        with self.assertRaises(AccessError):
-            self.env['res.config.settings'].with_user(self.setup).sudo().set_values()
+    def test_settings_menu_visible(self):
+        menus = self.env['ir.ui.menu'].with_user(self.setup).load_menus(False)
+        self.assertIn(self.env.ref('base.menu_administration').id, menus)
+
+    def test_settings_open_and_save(self):
+        settings = self._restricted_settings()
+        settings.check_access_rights('write', raise_exception=True)
+        settings.execute()
+
+    def test_settings_sensitive_fields_readonly(self):
+        fields = self.env['res.config.settings'].with_user(self.setup).fields_get()
+        sensitive = [name for name in fields if name.startswith(('group_', 'module_'))]
+        if not sensitive:
+            self.skipTest('no group_/module_ settings fields in this database')
+        for name in sensitive:
+            with self.subTest(field=name):
+                self.assertTrue(fields[name].get('readonly'), name)
+
+    def test_settings_permission_toggle_discarded(self):
+        settings = self._restricted_settings()
+        classified = settings._get_classified_fields()
+        if not classified['group']:
+            self.skipTest('no group_* settings fields in this database')
+        name, groups, implied_group = classified['group'][0]
+        groups = groups.sudo()
+        implied_group = implied_group.sudo()
+        before = implied_group in groups.all_implied_ids
+        if settings._fields[name].type == 'boolean':
+            value = not before
+        else:
+            value = '0' if before else '1'
+        settings.write({name: value})
+        settings.set_values()
+        self.assertEqual(implied_group in groups.all_implied_ids, before)
+
+    def test_settings_module_toggle_discarded(self):
+        settings = self._restricted_settings()
+        classified = settings._get_classified_fields()
+        if not classified['module']:
+            self.skipTest('no module_* settings fields in this database')
+        module = classified['module'][0]
+        settings.write({'module_%s' % module.name: True})
+        state_before = module.state
+        settings.execute()
+        self.assertEqual(module.state, state_before)
 
     def test_preferences_work(self):
         self.setup.with_user(self.setup).write({'tz':'Africa/Mogadishu'})
