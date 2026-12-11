@@ -77,6 +77,31 @@ class Base(models.AbstractModel):
         return super().unlink()
 
 
+class ResPartner(models.Model):
+    _inherit = "res.partner"
+
+    def _check_setup_partner_write(self):
+        """A restricted actor must not edit the contact of another user.
+
+        ``res.users.email`` is a non-stored related on ``partner_id.email``, so
+        writing another user's partner silently changes that user's login email
+        (password-reset / notification takeover).
+        """
+        if not restricted(self.env):
+            return
+        for partner in self:
+            if partner.sudo().user_ids - self.env.user:
+                deny(self.env)
+
+    def write(self, vals):
+        self._check_setup_partner_write()
+        return super().write(vals)
+
+    def unlink(self):
+        self._check_setup_partner_write()
+        return super().unlink()
+
+
 class ResUsers(models.Model):
     _inherit = "res.users"
 
