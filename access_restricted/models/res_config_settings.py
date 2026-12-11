@@ -15,39 +15,33 @@ The restricted role therefore holds ``group_erp_manager`` (Settings) but not
 
 What the role may change *through Settings* is enforced here, server-side.  The
 ``group_*`` (permission toggles), ``module_*`` (app installation) and
-``config_parameter``-backed fields are removed from the classification that
-``set_values``/``execute`` act on.  A save that only touches business settings
-still succeeds; a crafted RPC payload cannot grant a group, install an app or
-write a global parameter.  The same fields are reported ``readonly`` by
-``fields_get`` so the form does not offer changes that would be discarded.
+``config_parameter``-backed fields are reset to their current value right before
+``set_values``/``execute`` act on them, so a save that only touches business
+settings still succeeds while a crafted RPC payload cannot grant a group, install
+an app or write a global parameter.
+
+Resetting the values (instead of dropping them from the classification) matters:
+app overrides read their own group field through ``default_get`` (product's
+``set_values`` does ``self.default_get(['group_product_pricelist'])``), and dropping
+classification entries raises ``KeyError`` there.  The same fields are reported
+``readonly`` by ``fields_get`` so the form does not offer changes that are discarded.
 """
 from odoo import api, models, _
 
 from .res_users import restricted
-
-BLOCK_CONTEXT_KEY = "access_restricted_settings_block_sensitive"
 
 
 class ResConfigSettings(models.TransientModel):
     _inherit = "res.config.settings"
 
     @api.model
-    def _get_classified_fields(self, fnames=None):
-        classified = super()._get_classified_fields(fnames)
-        if not self.env.context.get(BLOCK_CONTEXT_KEY):
-            return classified
-        classified = dict(classified)
-        classified["group"] = []
-        classified["module"] = self.env["ir.module.module"]
-        classified["config"] = []
-        return classified
-
-    @api.model
     def _restricted_blocked_fields(self):
         classified = super()._get_classified_fields()
         names = [name for name, _groups, _implied in classified["group"]]
-        names += ["module_%s" % module.name for module in classified["module"]]
         names += [name for name, _parameter in classified["config"]]
+        # Every module_* toggle is an app-install request, whether or not the
+        # module exists in this database (unknown ones are ignored by core).
+        names += [name for name in self._fields if name.startswith("module_")]
         return names
 
     @api.model
@@ -67,14 +61,24 @@ class ResConfigSettings(models.TransientModel):
                 )
         return fields
 
+    def _neutralise_restricted_fields(self):
+        names = [name for name in self._restricted_blocked_fields() if name in self._fields]
+        if not names:
+            return
+        current = self.default_get(names)
+        for name in names:
+            if name in current:
+                self[name] = current[name]
+
     def set_values(self):
         if restricted(self.env):
-            # Sensitive fields are discarded instead of aborting the whole save.
-            self = self.with_context(**{BLOCK_CONTEXT_KEY: True})
+            # Permission toggles and global parameters are reset, not applied;
+            # the rest of the save (company, defaults, layouts) proceeds normally.
+            self._neutralise_restricted_fields()
         return super().set_values()
 
     def execute(self):
         if restricted(self.env):
-            # Module install/uninstall toggles never reach core's install step.
-            self = self.with_context(**{BLOCK_CONTEXT_KEY: True})
+            # App install/uninstall toggles never reach core's install step.
+            self._neutralise_restricted_fields()
         return super().execute()
