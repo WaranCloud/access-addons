@@ -1,9 +1,12 @@
 # Copyright 2026 Waran Cloud. License MIT.
+import logging
 import threading
 from contextlib import contextmanager
 
 from odoo import api, models, _
 from odoo.exceptions import AccessError, ValidationError
+
+_logger = logging.getLogger(__name__)
 
 RESTRICTED = "access_restricted.group_restricted_setup"
 # base.group_erp_manager is deliberately NOT dangerous: it is what Odoo 19 uses
@@ -135,8 +138,17 @@ class ResUsers(models.Model):
         for xmlid in DANGEROUS:
             forbidden |= self.env.ref(xmlid, raise_if_not_found=False) or self.env["res.groups"]
         for user in self.sudo():
-            if role in user.all_group_ids and user.all_group_ids & forbidden:
-                raise ValidationError(_("Restricted setup cannot also hold Settings, Access Rights or app-installation privileges."))
+            if role in user.all_group_ids:
+                bad = user.all_group_ids & forbidden
+                if bad:
+                    names = sorted(user.all_group_ids.get_external_id().get(g.id, g.name) for g in bad)
+                    _logger.warning(
+                        "restricted setup: user %s (id %s) also holds %s", user.login, user.id, names)
+                    raise ValidationError(_(
+                        "Restricted setup cannot also hold the Administrator role or application-access "
+                        "groups. Remove: %s. The Settings menu comes from Access Rights, which this role "
+                        "already implies; ticking Administrator is not needed and is refused.",
+                        ", ".join(names)))
 
 
 class ResGroups(models.Model):
